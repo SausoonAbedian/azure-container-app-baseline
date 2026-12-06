@@ -11,7 +11,7 @@
   Everything that can scale to zero does: the app runs 0 replicas when idle and the database pauses.
   The registry is the only resource with a fixed daily cost. Run teardown.ps1 when you are done.
 
-  Works in Windows PowerShell 5.1 and PowerShell 7. Needs Azure CLI signed in as Owner of the subscription.
+  Tested in Windows PowerShell 5.1; written to run in PowerShell 7 too (untested). Needs Azure CLI signed in as Owner of the subscription.
 #>
 [CmdletBinding()]
 param(

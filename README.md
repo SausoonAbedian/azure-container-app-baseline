@@ -17,6 +17,24 @@ vehicle for the deployment.
 > - **You do not need to deploy to review this project.** The measured times, endpoint responses, KQL result and
 >   secret scan are in [`evidence/`](evidence/).
 
+## What this proves
+
+- **No stored passwords, checked rather than claimed.** The app's managed identity pulls the image, reads a Key
+  Vault secret and signs in to Azure SQL. `scripts/secret-scan.ps1` found no password, key or secret value in the
+  repository or in the deployed app's configuration ([`evidence/secret-scan.md`](evidence/secret-scan.md)).
+- **One script up, one script down, measured.** `deploy.ps1` built everything in about 21 minutes and checked all
+  three endpoints; `teardown.ps1` removed it in 26 minutes, purged the vault and left the subscription empty
+  ([`evidence/deploy-times.md`](evidence/deploy-times.md)).
+- **It is observable.** Requests, including the failures from the first deploy, are queryable in Application
+  Insights with KQL ([`evidence/kql-requests.md`](evidence/kql-requests.md)).
+
+## Key decision
+
+**Azure Container Apps on the consumption plan**, not App Service or AKS: scale to zero, little ceremony, and a
+cold start as the price (20.9 s measured). And **managed identity everywhere**, not a connection string kept in
+Key Vault: there is no secret to rotate or leak. Both are in
+[`docs/adr-002-aca-vs-appservice-vs-aks.md`](docs/adr-002-aca-vs-appservice-vs-aks.md).
+
 ## What gets deployed
 
 ```
@@ -41,7 +59,7 @@ vehicle for the deployment.
 - A personal Azure subscription where you are Owner. The script creates a $5 budget alert named
   `azure-baseline-budget` before any resource if none exists. It only alerts; it does not stop spend.
 - Azure CLI, signed in (`az login`).
-- Windows PowerShell 5.1 or PowerShell 7.
+- Windows PowerShell 5.1 (the scripts are written to run in PowerShell 7 too, but were only tested in 5.1).
 - .NET 10 SDK, only to run the service locally.
 - Docker Desktop, only if `az acr build` is blocked on your subscription (the script then builds locally and pushes).
 - Not needed: infrastructure-as-code tooling, `sqlcmd`, a custom domain, a network setup.
@@ -153,10 +171,11 @@ Everything that can scale to zero does:
 | Log Analytics / Application Insights | per GB ingested; a few MB here |
 | Container Registry (Basic) | about $0.17 a day while it exists |
 
-The whole exercise runs for hours, not days, and is torn down the same day. Cost Management data lags by up to a day;
-the recorded amount goes in `evidence/cost.md` once it has settled.
+The whole exercise runs for hours, not days, and is torn down the same day. Cost Management data lags by up to a day:
+[`evidence/cost.md`](evidence/cost.md) has the readings so far, what existed for how long, the expected figure (well
+under $1, mostly the registry), and the actual amount once Cost Management reports it.
 
-## The trade-offs
+## Trade-off
 
 - **Container Apps vs App Service vs AKS** for one small service: scale-to-zero cost and low ceremony against less
   control and a cold start. AKS was rejected on operational overhead.
@@ -166,6 +185,25 @@ the recorded amount goes in `evidence/cost.md` once it has settled.
 - **Scripts instead of Bicep or Terraform**: kept as a note in
   [`docs/adr-001-iac-note.md`](docs/adr-001-iac-note.md).
 - How each piece maps to AWS: [`docs/aws-mapping.md`](docs/aws-mapping.md).
+
+## What is deliberately not here
+
+- Production operations: no custom domain, TLS certificate of my own, private networking, alerts, autoscale rules,
+  multiple environments or deployment slots.
+- Infrastructure as code (Bicep, Terraform): the scripts call the Azure CLI instead
+  ([`docs/adr-001-iac-note.md`](docs/adr-001-iac-note.md)).
+- A CI/CD pipeline for this deployment: that is my separate project
+  [dotnet-ci-cd-pipeline](https://github.com/SausoonAbedian/dotnet-ci-cd-pipeline).
+- Anything that keeps running: every deployment is torn down the same day.
+
+## Done checklist
+
+- [x] `./deploy.ps1` gives a working HTTPS URL; time recorded: [`evidence/deploy-times.md`](evidence/deploy-times.md)
+- [x] No secret or password in the repository or the app settings, proven by a script: [`evidence/secret-scan.md`](evidence/secret-scan.md)
+- [x] Requests visible in Application Insights, with the KQL and its result saved as text (no portal screenshot): [`evidence/kql-requests.md`](evidence/kql-requests.md)
+- [x] `./teardown.ps1` run: resource group gone, vault purged, vault name free (`az keyvault list-deleted` empty)
+- [ ] Cost Management actual for the whole exercise recorded as observed, not a target: pending, see [`evidence/cost.md`](evidence/cost.md)
+- [x] States plainly that this is a baseline deployment, not production operations
 
 ## Lessons from building it
 
@@ -178,7 +216,7 @@ the recorded amount goes in `evidence/cost.md` once it has settled.
 - In Windows PowerShell 5.1, `az` warnings on stderr become errors under `$ErrorActionPreference = 'Stop'`, so the
   scripts check exit codes explicitly instead.
 
-## Layout
+## Where to look
 
 | Path | What |
 |---|---|
@@ -188,7 +226,7 @@ the recorded amount goes in `evidence/cost.md` once it has settled.
 | `Dockerfile` | multi-stage build, chiseled non-root runtime image |
 | `scripts/secret-scan.ps1` | how "no stored passwords" is checked |
 | `docs/` | ADRs and the AWS mapping |
-| `evidence/` | measured deploy times, endpoint responses, KQL result, secret scan |
+| `evidence/` | measured deploy times, endpoint responses, KQL result, secret scan, cost |
 
 ## License
 
